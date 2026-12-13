@@ -354,16 +354,47 @@ public class GephiControlService {
         }
     }
 
-    /** Find an edge between two nodes, checking all edge types (directed type 1 and undirected type 0). */
+    /**
+     * Find an edge between two nodes: the untyped one (type 0) when there is one, otherwise
+     * the first of the named types that has one. GraphStore looks up one type at a time and
+     * finds an undirected edge from either end.
+     */
     static Edge findEdge(Graph g, Node source, Node target) {
-        Edge e = g.getEdge(source, target, 1);  // directed
-        if (e == null) {
-            e = g.getEdge(source, target, 0);  // undirected
+        Edge e = g.getEdge(source, target, 0);
+        if (e != null) {
+            return e;
         }
-        if (e == null) {
-            e = g.getEdge(source, target);  // default
+        for (int type : g.getModel().getEdgeTypes()) {
+            if (type != 0) {
+                e = g.getEdge(source, target, type);
+                if (e != null) {
+                    return e;
+                }
+            }
         }
-        return e;
+        return null;
+    }
+
+    /**
+     * True when GraphStore would refuse, or the plugin counts as a duplicate, a new edge of this
+     * type from source to target: an edge of the type already joins them that way, or, for an
+     * undirected edge, joins them either way (GraphStore refuses an undirected b-a beside a
+     * directed a-b of the same type).
+     */
+    static boolean edgeTaken(Graph g, Node source, Node target, int type, boolean directed) {
+        return g.getEdge(source, target, type) != null
+            || (!directed && g.getEdge(target, source, type) != null);
+    }
+
+    /** The name of an edge type, or null for the untyped default (type 0) and unknown ids. */
+    static String edgeTypeName(GraphModel gm, int type) {
+        Object label;
+        try {
+            label = gm.getEdgeTypeLabel(type);
+        } catch (IllegalArgumentException unregistered) {
+            return null;
+        }
+        return label == null ? null : label.toString();
     }
 
     /**
@@ -1341,8 +1372,8 @@ public class GephiControlService {
 
     /**
      * Core edge-add, with an optional relationship type. When edgeType is null
-     * or blank the behavior is exactly as before: one edge per (source, target),
-     * type 0/1 by directedness. When edgeType is given, the edge is created under
+     * or blank there is one untyped edge per (source, target), stored as type 0
+     * whatever its direction. When edgeType is given, the edge is created under
      * that named type (GraphStore's native typed parallel edges) and the
      * duplicate check is scoped to that type — so A→B can carry a "cites" edge
      * AND a "coauthor" edge at once, while a second "cites" A→B is still blocked.
@@ -1364,15 +1395,15 @@ public class GephiControlService {
                 double w = weight != null ? weight : 1.0;
                 if (edgeType != null && !edgeType.isEmpty()) {
                     int typeId = gm.addEdgeType(edgeType);
-                    if (g.getEdge(s, t, typeId) != null) {
+                    if (edgeTaken(g, s, t, typeId, directed)) {
                         return error("Edge of type '" + edgeType + "' exists");
                     }
                     g.addEdge(gm.factory().newEdge(s, t, typeId, w, directed));
                 } else {
-                    if (findEdge(g, s, t) != null) {
+                    if (edgeTaken(g, s, t, 0, directed)) {
                         return error("Edge exists");
                     }
-                    g.addEdge(gm.factory().newEdge(s, t, directed ? 1 : 0, w, directed));
+                    g.addEdge(gm.factory().newEdge(s, t, 0, w, directed));
                 }
                 return success("Edge added");
             } finally {
@@ -1419,16 +1450,16 @@ public class GephiControlService {
                     int type;
                     if (edgeType != null && !edgeType.isEmpty()) {
                         type = gm.addEdgeType(edgeType);
-                        if (g.getEdge(s, t, type) != null) {
+                        if (edgeTaken(g, s, t, type, directed)) {
                             skipped++;
                             continue;
                         }
                     } else {
-                        if (findEdge(g, s, t) != null) {
+                        if (edgeTaken(g, s, t, 0, directed)) {
                             skipped++;
                             continue;
                         }
-                        type = directed ? 1 : 0;
+                        type = 0;
                     }
                     Edge e = gm.factory().newEdge(s, t, type, w, directed);
                     Object label = ed.get("label");
@@ -1620,6 +1651,11 @@ public class GephiControlService {
                     o.addProperty("directed", e.isDirected());
                     if (e.getLabel() != null) {
                         o.addProperty("label", e.getLabel());
+                    }
+                    // The Gephi edge type, when the edge has a named one (an untyped edge has none).
+                    String typeName = edgeTypeName(gm, e.getType());
+                    if (typeName != null) {
+                        o.addProperty("type", typeName);
                     }
                     Color c = e.getColor();
                     if (c != null) {
@@ -5924,21 +5960,9 @@ public class GephiControlService {
                     if (ns == null || nt == null) {
                         return error("Edge endpoints not found");
                     }
-                    Edge e = g.getEdge(ns, nt, 1);  // directed
+                    Edge e = findEdge(g, ns, nt);
                     if (e == null) {
-                        e = g.getEdge(ns, nt, 0);  // undirected
-                    }
-                    if (e == null) {
-                        e = g.getEdge(ns, nt);  // default
-                    }
-                    if (e == null) {
-                        e = g.getEdge(nt, ns, 1);
-                    }
-                    if (e == null) {
-                        e = g.getEdge(nt, ns, 0);
-                    }
-                    if (e == null) {
-                        e = g.getEdge(nt, ns);
+                        e = findEdge(g, nt, ns);
                     }
                     if (e == null) {
                         return error("Edge not found: " + source + " -> " + target);
