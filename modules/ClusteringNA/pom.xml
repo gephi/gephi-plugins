@@ -65,7 +65,7 @@
                     <author>Felipe Castro</author>
                     <authorUrl>https://github.com/felipe-f-castro</authorUrl>
                     <licenseName>Apache 2.0</licenseName>
-                    <licenseFile>${project.basedir}/LICENSE</licenseFile>
+                    <licenseFile>LICENSE</licenseFile>
                     <sourceCodeUrl>https://github.com/felipe-f-castro/gephi-clustering-na</sourceCodeUrl>
                     <publicPackages/>
                 </configuration>
