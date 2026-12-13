@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.gephi</groupId>
+        <artifactId>gephi-plugin-parent</artifactId>
+        <version>0.11.4</version>
+        <relativePath/>
+    </parent>
+    <groupId>org.gephiplugins</groupId>
+    <artifactId>clustering-na</artifactId>
+    <version>1.1.0</version>
+    <packaging>nbm</packaging>
+    <name>Clustering Coefficient (NA)</name>
+    <description>Local clustering with explicit undefined values.</description>
+    <url>https://github.com/felipe-f-castro/gephi-clustering-na</url>
+    <licenses>
+        <license>
+            <name>Apache 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+    <dependencies>
+        <dependency>
+            <groupId>org.gephi</groupId>
+            <artifactId>graph-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.gephi</groupId>
+            <artifactId>statistics-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.gephi</groupId>
+            <artifactId>utils-longtask</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-openide-util</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-openide-util-lookup</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.netbeans.api</groupId>
+            <artifactId>org-netbeans-modules-nbjunit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.gephi</groupId>
+            <artifactId>graph-api</artifactId>
+            <scope>test</scope>
+            <type>test-jar</type>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.netbeans.utilities</groupId>
+                <artifactId>nbm-maven-plugin</artifactId>
+                <configuration>
+                    <codeNameBase>org.gephiplugins.clusteringna</codeNameBase>
+                    <author>Felipe Castro</author>
+                    <authorUrl>https://github.com/felipe-f-castro</authorUrl>
+                    <licenseName>Apache 2.0</licenseName>
+                    <licenseFile>${project.basedir}/LICENSE</licenseFile>
+                    <sourceCodeUrl>https://github.com/felipe-f-castro/gephi-clustering-na</sourceCodeUrl>
+                    <publicPackages/>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
