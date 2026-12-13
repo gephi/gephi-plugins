@@ -247,6 +247,11 @@
         <!-- status: active -->
         <module>modules/ClusteringCoefficient</module>
 
+        <!-- name: Clustering Coefficient (NA) -->
+        <!-- origin: fork (felipe-f-castro/gephi-plugins) -->
+        <!-- status: active -->
+        <module>modules/ClusteringNA</module>
+
         <!-- name: Kleinberg Generator -->
         <!-- origin: unknown (git author: JakubRz) -->
         <!-- status: active -->
