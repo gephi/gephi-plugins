@@ -97,6 +97,55 @@ class ShortestPathTest {
     }
 
     @Test
+    void twoTiesBetweenTheSameNodesAreOnePath() {
+        GraphModel gm = diamond(false);
+        Graph g = gm.getGraph();
+        int kin = gm.addEdgeType("kin");
+        g.addEdge(gm.factory().newEdge(g.getNode("a"), g.getNode("b"), kin, 1.0, false));
+        g.addEdge(gm.factory().newEdge(g.getNode("b"), g.getNode("d"), kin, 0.5, false));
+
+        GephiControlService.PathResult p = path(gm, "a", "d", "distance", true);
+
+        assertEquals(List.of("a", "b", "d"), ids(p));
+        assertEquals(1.5, p.length, 1e-9);
+        assertEquals(1, p.tiedPaths, "one chain of nodes, whichever a-b tie is taken");
+        assertEquals(1, path(gm, "a", "b", "none", true).tiedPaths);
+    }
+
+    @Test
+    void veryShortLengthsAreStillToldApart() {
+        for (double scale : new double[]{1e-12, 1, 1e12}) {
+            GraphModel gm = GraphModel.Factory.newInstance();
+            Graph g = gm.getUndirectedGraph();
+            for (String id : new String[]{"a", "b", "c"}) {
+                g.addNode(gm.factory().newNode(id));
+            }
+            edge(gm, g, "a", "c", 5 * scale, false);
+            edge(gm, g, "a", "b", 1 * scale, false);
+            edge(gm, g, "b", "c", 2 * scale, false);
+
+            GephiControlService.PathResult p = path(gm, "a", "c", "distance", true);
+
+            assertEquals(List.of("a", "b", "c"), ids(p), "scale " + scale);
+            assertEquals(1, p.tiedPaths, "scale " + scale);
+        }
+    }
+
+    @Test
+    void lengthsEqualButForRoundingAreTied() {
+        GraphModel gm = GraphModel.Factory.newInstance();
+        Graph g = gm.getUndirectedGraph();
+        for (String id : new String[]{"a", "b", "c"}) {
+            g.addNode(gm.factory().newNode(id));
+        }
+        edge(gm, g, "a", "c", 0.3, false);
+        edge(gm, g, "a", "b", 0.1, false);
+        edge(gm, g, "b", "c", 0.2, false);
+
+        assertEquals(2, path(gm, "a", "c", "distance", true).tiedPaths, "0.1 + 0.2 is 0.30000000000000004");
+    }
+
+    @Test
     void directedEdgesAreFollowedForwardsOnly() {
         GraphModel gm = diamond(true);
 

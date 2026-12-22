@@ -527,6 +527,12 @@ public class GephiControlService {
         if (!file.exists()) {
             return error("File not found: " + filePath);
         }
+        // Checked before anything is closed: a file Gephi cannot open must not cost the
+        // project that is open now.
+        String problem = projectFileProblem(file);
+        if (problem != null) {
+            return error("Failed to open project: " + filePath + " is not a Gephi project file (" + problem + ")");
+        }
         try {
             ProjectController pc = getProjectController();
             // Close any open project FIRST. Opening a .gephi on top of an existing
@@ -566,6 +572,24 @@ public class GephiControlService {
             }
             return r;
         });
+    }
+
+    /**
+     * Why Gephi could not open this file as a project, or null when it has the shape of one: a
+     * zip archive holding the project description Gephi's loader looks for.
+     */
+    static String projectFileProblem(File file) {
+        if (!file.isFile()) {
+            return "it is not a file";
+        }
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(file)) {
+            if (zip.getEntry("Project_xml") == null && zip.getEntry("Project") == null) {
+                return "the archive holds no project";
+            }
+            return null;
+        } catch (java.io.IOException e) {
+            return "it is not a project archive";
+        }
     }
 
     /**
@@ -760,6 +784,9 @@ public class GephiControlService {
     }
 
     public JsonObject renameWorkspace(int index, String name) {
+        if (name == null || name.isBlank()) {
+            return error("Workspace name must not be empty");
+        }
         return onProjectThread(() -> {
             ProjectController pc = getProjectController();
             if (pc.getCurrentProject() == null) {
@@ -789,6 +816,24 @@ public class GephiControlService {
             return error("No project open");
         }
         return addNodeToModel(getGraphController().getGraphModel(ws), id, label, attrs);
+    }
+
+    /**
+     * An id as the text Gephi stores, from a value read out of a JSON list. Gson reads every
+     * number in an untyped list as a double, so the id 7 arrives as 7.0 and is written "7",
+     * the text the endpoints that take a single id read from the same JSON.
+     */
+    static String idText(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number) {
+            double d = ((Number) value).doubleValue();
+            if (d == Math.rint(d) && Math.abs(d) < 1e15) {
+                return String.valueOf((long) d);
+            }
+        }
+        return value.toString();
     }
 
     /**
@@ -840,6 +885,9 @@ public class GephiControlService {
      * GraphModel.
      */
     static JsonObject addNodeToModel(GraphModel gm, String id, String label, Map<String, Object> attrs) {
+        if (id == null || id.isBlank()) {
+            return error("Node id must not be empty");
+        }
         try {
             Graph g = gm.getGraph();
             lockWrite(g);
@@ -886,12 +934,12 @@ public class GephiControlService {
             lockWrite(g);
             try {
                 for (Map<String, Object> nd : nodes) {
-                    String id = (String) nd.get("id");
+                    String id = idText(nd.get("id"));
                     if (id == null || nodeById(g, id) != null) {
                         skipped++;
                         continue;
                     }
-                    String label = (String) nd.getOrDefault("label", id);
+                    String label = nd.get("label") == null ? id : idText(nd.get("label"));
                     Node n = gm.factory().newNode(nodeIdFor(gm, id));
                     n.setLabel(label);
                     n.setX((float) (Math.random() * 1000 - 500));
@@ -1328,7 +1376,7 @@ public class GephiControlService {
                 int set = 0;
                 int notFound = 0;
                 for (Map<String, Object> pos : positions) {
-                    String id = (String) pos.get("id");
+                    String id = idText(pos.get("id"));
                     Node n = nodeById(g, id);
                     if (n == null) {
                         notFound++;
@@ -1431,8 +1479,8 @@ public class GephiControlService {
             lockWrite(g);
             try {
                 for (Map<String, Object> ed : edges) {
-                    String src = (String) ed.get("source");
-                    String tgt = (String) ed.get("target");
+                    String src = idText(ed.get("source"));
+                    String tgt = idText(ed.get("target"));
                     if (src == null || tgt == null) {
                         skipped++;
                         continue;
@@ -1443,7 +1491,7 @@ public class GephiControlService {
                         skipped++;
                         continue;
                     }
-                    Double w = ed.containsKey("weight") ? ((Number) ed.get("weight")).doubleValue() : 1.0;
+                    Double w = ed.get("weight") != null ? ((Number) ed.get("weight")).doubleValue() : 1.0;
                     boolean directed = !ed.containsKey("directed") || Boolean.TRUE.equals(ed.get("directed"));
                     Object edgeTypeObj = ed.get("edge_type");
                     String edgeType = edgeTypeObj != null ? edgeTypeObj.toString() : null;
@@ -1536,8 +1584,8 @@ public class GephiControlService {
                 for (Map<String, Object> pair : edges) {
                     Object source = pair == null ? null : pair.get("source");
                     Object target = pair == null ? null : pair.get("target");
-                    Node s = source == null ? null : nodeById(g, source.toString());
-                    Node t = target == null ? null : nodeById(g, target.toString());
+                    Node s = nodeById(g, idText(source));
+                    Node t = nodeById(g, idText(target));
                     Edge e = s == null || t == null ? null : findEdge(g, s, t);
                     if (e == null) {
                         notFound++;
@@ -1899,7 +1947,7 @@ public class GephiControlService {
                 int set = 0;
                 int notFound = 0;
                 for (Map<String, Object> update : updates) {
-                    String id = (String) update.get("id");
+                    String id = idText(update.get("id"));
                     Node n = nodeById(g, id);
                     if (n == null) {
                         notFound++;
@@ -2073,6 +2121,9 @@ public class GephiControlService {
             if (ws == null) {
                 return error("No project open");
             }
+            if (!(size >= 0) || Float.isInfinite(size)) {
+                return error("'size' must be 0 or more, not " + size);
+            }
             Graph graph = currentGraphModel().getGraph();
             Node n = nodeById(graph, id);
             if (n == null) {
@@ -2134,7 +2185,7 @@ public class GephiControlService {
             int set = 0;
             int notFound = 0;
             for (Map<String, Object> nc : nodeColors) {
-                String id = (String) nc.get("id");
+                String id = idText(nc.get("id"));
                 Node n = nodeById(graph, id);
                 if (n == null) {
                     notFound++;
@@ -2143,7 +2194,7 @@ public class GephiControlService {
                 int r = ((Number) nc.get("r")).intValue();
                 int g = ((Number) nc.get("g")).intValue();
                 int b = ((Number) nc.get("b")).intValue();
-                int a = nc.containsKey("a") ? ((Number) nc.get("a")).intValue() : 255;
+                int a = nc.get("a") != null ? ((Number) nc.get("a")).intValue() : 255;
                 n.setColor(new Color(r, g, b, a));
                 set++;
             }
@@ -2162,6 +2213,9 @@ public class GephiControlService {
         Workspace ws = currentWorkspace();
         if (ws == null) {
             return error("No project open");
+        }
+        if (size != null && (!(size >= 0) || size.isInfinite())) {
+            return error("'size' must be 0 or more, not " + size);
         }
         try {
             Graph graph = currentGraphModel().getGraph();
@@ -2549,6 +2603,12 @@ public class GephiControlService {
         Workspace ws = currentWorkspace();
         if (ws == null) {
             return error("No project open");
+        }
+        if (!(minSize >= 0) || Float.isInfinite(minSize)) {
+            return error("'min_size' must be 0 or more, not " + minSize);
+        }
+        if (!(maxSize >= minSize) || Float.isInfinite(maxSize)) {
+            return error("'min_size' (" + minSize + ") must not be greater than 'max_size' (" + maxSize + ")");
         }
         try {
             GraphModel gm = currentGraphModel();
@@ -6872,7 +6932,9 @@ public class GephiControlService {
      * {@code weighting}: "none" counts steps, "distance" reads an edge's weight as its length,
      * "strength" reads a heavier edge as a closer tie (length 1 / weight). Directed edges are
      * followed only forwards when {@code followDirection} is set. Also counts how many
-     * different paths share the shortest length.
+     * different paths share the shortest length: different chains of nodes, so two ties between
+     * the same nodes are one path, over the shorter of them. Lengths are the same when they
+     * differ by no more than rounding, which is relative to their size.
      */
     static PathResult shortestPath(Graph g, Node from, Node to, String weighting, boolean followDirection) {
         java.util.Map<Node, Double> dist = new java.util.HashMap<>();
@@ -6884,7 +6946,6 @@ public class GephiControlService {
         ways.put(from, 1L);
         queue.add(new Object[] {from, 0.0});
         java.util.Set<Node> done = new java.util.HashSet<>();
-        final double eps = 1e-9;
         while (!queue.isEmpty()) {
             Object[] head = queue.poll();
             Node n = (Node) head[0];
@@ -6894,6 +6955,8 @@ public class GephiControlService {
             if (n == to) {
                 break;
             }
+            java.util.Map<Node, Edge> shortest = new java.util.LinkedHashMap<>();
+            java.util.Map<Node, Double> steps = new java.util.HashMap<>();
             for (Edge e : g.getEdges(n).toArray()) {
                 Node other = g.getOpposite(n, e);
                 if (followDirection && e.isDirected() && e.getSource() != n) {
@@ -6907,14 +6970,23 @@ public class GephiControlService {
                 if (!(step > 0) || Double.isInfinite(step)) {
                     continue;
                 }
-                double d = dist.get(n) + step;
+                Double best = steps.get(other);
+                if (best == null || step < best) {
+                    steps.put(other, step);
+                    shortest.put(other, e);
+                }
+            }
+            for (java.util.Map.Entry<Node, Edge> tie : shortest.entrySet()) {
+                Node other = tie.getKey();
+                double d = dist.get(n) + steps.get(other);
                 Double known = dist.get(other);
-                if (known == null || d < known - eps) {
+                double rounding = 1e-12 * d;
+                if (known == null || d < known - rounding) {
                     dist.put(other, d);
                     ways.put(other, ways.get(n));
-                    via.put(other, e);
+                    via.put(other, tie.getValue());
                     queue.add(new Object[] {other, d});
-                } else if (Math.abs(d - known) <= eps) {
+                } else if (d <= known + rounding) {
                     ways.merge(other, ways.get(n), Long::sum);
                 }
             }
@@ -7276,7 +7348,16 @@ public class GephiControlService {
         return detectDuplicatesCore(gm, target, columnId, caseSensitive);
     }
 
-    /** Merge several nodes into one, reassigning edges; deletes the merged-away nodes. */
+    /**
+     * Merges nodes into one of them: {@code intoId}, or the first id given. The survivor keeps
+     * its id, label, values, position and colour. Every edge of the others is moved to it with
+     * its type, weight, direction, label, colour and values. An edge that would repeat one the
+     * survivor already has of that type is dropped, and an edge between two merged nodes becomes
+     * a self-loop, as in Gephi's own merge.
+     *
+     * <p>Gephi's GraphElementsController.mergeNodes is not used: it makes a new node with a new
+     * id, no label and no values, so none of the ids given survived the merge.
+     */
     public JsonObject mergeNodes(java.util.List<String> ids, String intoId) {
         GraphModel gm = currentGraphModel();
         if (gm == null) {
@@ -7285,36 +7366,62 @@ public class GephiControlService {
         if (ids == null || ids.isEmpty()) {
             return error("Missing 'ids'");
         }
-        org.gephi.datalab.api.GraphElementsController gec =
-            Lookup.getDefault().lookup(org.gephi.datalab.api.GraphElementsController.class);
-        if (gec == null) {
-            return error("No datalab controller available");
-        }
         Graph g = gm.getGraph();
-        java.util.List<Node> nodes = new java.util.ArrayList<>();
-        for (String id : ids) {
-            Node n = nodeById(g, id);
-            if (n == null) {
-                return error("Node not found: " + id);
-            }
-            nodes.add(n);
-        }
-        Node into = intoId != null ? nodeById(g, intoId) : nodes.get(0);
-        if (into == null) {
-            return error("Merge target node not found: " + intoId);
-        }
+        lockWrite(g);
         try {
-            // Empty column/strategy arrays: reassign edges and keep the `into` node's
-            // own attribute values (no per-column value merge). Passing null throws
-            // an NPE inside the controller (it reads columns.length).
-            Node result = gec.mergeNodes(g, nodes.toArray(new Node[0]), into,
-                new Column[0], new org.gephi.datalab.spi.rows.merge.AttributeRowsMergeStrategy[0], true);
-            JsonObject r = success("Merged " + nodes.size() + " nodes");
-            r.addProperty("into", result != null ? String.valueOf(result.getId()) : String.valueOf(into.getId()));
+            java.util.Set<Node> nodes = new java.util.LinkedHashSet<>();
+            for (String id : ids) {
+                Node n = nodeById(g, id);
+                if (n == null) {
+                    return error("Node not found: " + id);
+                }
+                nodes.add(n);
+            }
+            Node into = intoId != null ? nodeById(g, intoId) : nodes.iterator().next();
+            if (into == null) {
+                return error("Merge target node not found: " + intoId);
+            }
+            nodes.add(into);
+            if (nodes.size() < 2) {
+                return error("Give at least two different nodes to merge");
+            }
+            Column[] edgeColumns = gm.getEdgeTable().toArray();
+            int moved = 0;
+            int dropped = 0;
+            for (Node n : nodes) {
+                if (n == into) {
+                    continue;
+                }
+                for (Edge e : g.getEdges(n).toArray()) {
+                    Node s = nodes.contains(e.getSource()) ? into : e.getSource();
+                    Node t = nodes.contains(e.getTarget()) ? into : e.getTarget();
+                    if (edgeTaken(g, s, t, e.getType(), e.isDirected())) {
+                        dropped++;
+                        continue;
+                    }
+                    Edge copy = gm.factory().newEdge(s, t, e.getType(), e.isDirected());
+                    for (Column c : edgeColumns) {
+                        Object value = c.isReadOnly() ? null : e.getAttribute(c);
+                        if (value != null) {
+                            copy.setAttribute(c, value);
+                        }
+                    }
+                    copy.setColor(e.getColor());
+                    g.addEdge(copy);
+                    moved++;
+                }
+                g.removeNode(n);
+            }
+            JsonObject r = success("Merged " + nodes.size() + " nodes into " + into.getId());
+            r.addProperty("into", String.valueOf(into.getId()));
             r.addProperty("merged_count", nodes.size());
+            r.addProperty("edges_moved", moved);
+            r.addProperty("edges_dropped", dropped);
             return r;
         } catch (Exception e) {
             return failure("Merge failed: ", e);
+        } finally {
+            unlockWrite(g);
         }
     }
 
@@ -7503,30 +7610,36 @@ public class GephiControlService {
         if (col == null) {
             return error("Column not found: " + columnId);
         }
+        // Gephi creates nothing and returns null when the name is taken, which used to be
+        // reported as a column created.
+        if (findColumn(table, newColumnTitle) != null) {
+            return error("A column named " + newColumnTitle + " already exists");
+        }
         try {
             java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(regex);
             Column created = acc.createBooleanMatchesColumn(table, col, newColumnTitle, pattern);
+            if (created == null) {
+                return error("Gephi did not create the column " + newColumnTitle);
+            }
             JsonObject r = success("Created boolean match column: " + newColumnTitle);
-            r.addProperty("column", created != null ? created.getId() : newColumnTitle);
-            if (created != null) {
-                // Gephi tests the whole value (Matcher.matches), so "^Dept-" marks nothing where
-                // "Dept-.*" marks every label starting "Dept-". The count makes an all-false
-                // column visible instead of looking like success.
-                int matched = 0;
-                org.gephi.graph.api.Element[] rows = table.isNodeTable()
-                    ? gm.getGraph().getNodes().toArray() : gm.getGraph().getEdges().toArray();
-                for (org.gephi.graph.api.Element row : rows) {
-                    if (Boolean.TRUE.equals(row.getAttribute(created))) {
-                        matched++;
-                    }
+            r.addProperty("column", created.getId());
+            // Gephi tests the whole value (Matcher.matches), so "^Dept-" marks nothing where
+            // "Dept-.*" marks every label starting "Dept-". The count makes an all-false
+            // column visible instead of looking like success.
+            int matched = 0;
+            org.gephi.graph.api.Element[] rows = table.isNodeTable()
+                ? gm.getGraph().getNodes().toArray() : gm.getGraph().getEdges().toArray();
+            for (org.gephi.graph.api.Element row : rows) {
+                if (Boolean.TRUE.equals(row.getAttribute(created))) {
+                    matched++;
                 }
-                r.addProperty("matched", matched);
-                r.addProperty("rows", rows.length);
-                if (matched == 0 && rows.length > 0) {
-                    r.addProperty("warning", "No value matched. The pattern must match the whole value:"
-                        + " use \"Dept-.*\" for values starting \"Dept-\", or \".*word.*\" for values"
-                        + " containing it.");
-                }
+            }
+            r.addProperty("matched", matched);
+            r.addProperty("rows", rows.length);
+            if (matched == 0 && rows.length > 0) {
+                r.addProperty("warning", "No value matched. The pattern must match the whole value:"
+                    + " use \"Dept-.*\" for values starting \"Dept-\", or \".*word.*\" for values"
+                    + " containing it.");
             }
             return r;
         } catch (java.util.regex.PatternSyntaxException e) {
