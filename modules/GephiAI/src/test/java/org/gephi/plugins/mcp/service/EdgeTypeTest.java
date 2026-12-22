@@ -216,6 +216,24 @@ class EdgeTypeTest {
     }
 
     @Test
+    void namingAPairBothWaysRoundRemovesEveryTieOfAMixedPair() {
+        // gephi_extract_backbone relies on this: a directed and an undirected tie of different
+        // types join a and b, and either request may take the undirected one.
+        for (String directedType : new String[] {"kin", "work"}) {
+            String undirectedType = "kin".equals(directedType) ? "work" : "kin";
+            service.addEdges(List.of(edge("a", "b", directedType, true),
+                edge("b", "a", undirectedType, false), edge("c", "d", "kin", true)));
+            assertEquals(3, gm.getGraph().getEdgeCount());
+            Map<String, Object> there = Map.of("source", "a", "target", "b");
+            Map<String, Object> back = Map.of("source", "b", "target", "a");
+            JsonObject r = service.removeEdges(List.of(there, back, back, there));
+            assertEquals(2, r.get("removed").getAsInt(), r.toString());
+            assertEquals(Map.of("c-d", "kin"), listedTypes());
+            service.removeEdge("c", "d");
+        }
+    }
+
+    @Test
     void addingEdgesToAHubStaysLinear() {
         // The duplicate check is one lookup per edge, not a walk over the hub's edges.
         List<Map<String, Object>> nodes = new java.util.ArrayList<>();
