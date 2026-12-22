@@ -22,6 +22,7 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -116,6 +117,9 @@ public class GephiControlService {
     private static final int CLICK_JOURNAL_MAX = 50;
     private final java.util.ArrayDeque<JsonObject> clickJournal = new java.util.ArrayDeque<>();
     private volatile boolean clickListenerInstalled = false;
+    // Private locks: one on the class or the instance could be held by any code in Gephi.
+    private static final Object INSTANCE_LOCK = new Object();
+    private final Object clickListenerLock = new Object();
     // Rectangle selection is turned on once per session so the human can box-select
     // nodes for the agent to read without hunting for the toolbar tool. Set only
     // after it actually succeeds (the view may not be started at the first attempt).
@@ -124,11 +128,13 @@ public class GephiControlService {
     private GephiControlService() {
     }
 
-    public static synchronized GephiControlService getInstance() {
-        if (instance == null) {
-            instance = new GephiControlService();
+    public static GephiControlService getInstance() {
+        synchronized (INSTANCE_LOCK) {
+            if (instance == null) {
+                instance = new GephiControlService();
+            }
+            return instance;
         }
-        return instance;
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────
@@ -213,10 +219,32 @@ public class GephiControlService {
     /**
      * A request that failed with an exception: logs it with its stack trace, so a failure inside
      * Gephi leaves a trace that can be reported, and returns the error to the caller.
+     *
+     * <p>A file that cannot be read or written (another program holds it open, the folder is missing
+     * or read-only, the disk is full) is not a fault in Gephi. The caller still gets the reason, but
+     * the log gets a line without the exception: Gephi's crash reporter sends every logged exception,
+     * at any level, as a bug report.
      */
     static JsonObject failure(String prefix, Exception e) {
+        IOException io = findIoException(e);
+        if (io != null) {
+            String reason = io.getLocalizedMessage() != null ? io.getLocalizedMessage() : io.toString();
+            LOGGER.log(Level.INFO, "{0}{1}", new Object[]{prefix, reason});
+            return error(prefix + reason);
+        }
         LOGGER.log(Level.WARNING, prefix + e.getMessage(), e);
         return error(prefix + e.getMessage());
+    }
+
+    /** The first {@link IOException} among {@code t} and its causes, or null. */
+    static IOException findIoException(Throwable t) {
+        // Bounded, so causes that loop back on each other cannot hang a request.
+        for (int depth = 0; t != null && depth < 10; depth++, t = t.getCause()) {
+            if (t instanceof IOException) {
+                return (IOException) t;
+            }
+        }
+        return null;
     }
 
     private Workspace currentWorkspace() {
@@ -5804,45 +5832,47 @@ public class GephiControlService {
      * no-ops until the visualization is available. The listener returns false
      * (observe, never consume) so Gephi's own tools keep working.
      */
-    public synchronized void ensureClickListener() {
-        if (clickListenerInstalled) {
-            return;
-        }
-        org.gephi.visualization.api.VisualizationController vc =
-            Lookup.getDefault().lookup(org.gephi.visualization.api.VisualizationController.class);
-        if (vc == null) {
-            return;
-        }
-        vc.addListener(new org.gephi.visualization.api.VisualizationEventListener() {
-            @Override
-            public boolean handleEvent(org.gephi.visualization.api.VisualizationEvent event) {
-                try {
-                    Object data = event.getData();
-                    if (data instanceof Node[]) {
-                        Node[] nodes = (Node[]) data;
-                        if (nodes.length > 0) {
-                            recordClick(nodes);
+    public void ensureClickListener() {
+        synchronized (clickListenerLock) {
+            if (clickListenerInstalled) {
+                return;
+            }
+            org.gephi.visualization.api.VisualizationController vc =
+                Lookup.getDefault().lookup(org.gephi.visualization.api.VisualizationController.class);
+            if (vc == null) {
+                return;
+            }
+            vc.addListener(new org.gephi.visualization.api.VisualizationEventListener() {
+                @Override
+                public boolean handleEvent(org.gephi.visualization.api.VisualizationEvent event) {
+                    try {
+                        Object data = event.getData();
+                        if (data instanceof Node[]) {
+                            Node[] nodes = (Node[]) data;
+                            if (nodes.length > 0) {
+                                recordClick(nodes);
+                            }
                         }
+                    } catch (Throwable t) {
+                        // Never disturb the viz event thread.
                     }
-                } catch (Throwable t) {
-                    // Never disturb the viz event thread.
+                    return false;
                 }
-                return false;
-            }
 
-            @Override
-            public org.gephi.visualization.api.VisualizationEvent.Type getType() {
-                return org.gephi.visualization.api.VisualizationEvent.Type.NODE_LEFT_CLICK;
-            }
-        });
-        clickListenerInstalled = true;
-        // Deliberately does NOT enable rectangle selection. Installing the listener is
-        // passive observation and is safe to do at startup, which is where it happens so
-        // that clicks made before an assistant ever connects are still recorded. Changing
-        // the mouse mode is not passive: it would alter the tool every user of this plugin
-        // sees on every launch, including those who never connect an assistant.
-        // getSelection() enables rectangle selection instead, because a caller asking what
-        // is selected is the point at which the user is actually driving the assistant.
+                @Override
+                public org.gephi.visualization.api.VisualizationEvent.Type getType() {
+                    return org.gephi.visualization.api.VisualizationEvent.Type.NODE_LEFT_CLICK;
+                }
+            });
+            clickListenerInstalled = true;
+            // Deliberately does NOT enable rectangle selection. Installing the listener is
+            // passive observation and is safe to do at startup, which is where it happens so
+            // that clicks made before an assistant ever connects are still recorded. Changing
+            // the mouse mode is not passive: it would alter the tool every user of this plugin
+            // sees on every launch, including those who never connect an assistant.
+            // getSelection() enables rectangle selection instead, because a caller asking what
+            // is selected is the point at which the user is actually driving the assistant.
+        }
     }
 
     /**
