@@ -13,6 +13,10 @@
          CONTRIBUTING.md's "Documenting a plugin in master-forge's <modules> list" section (on the
          master branch) for the full convention. -->
     <modules>
+        <!-- name: Automatio -->
+        <!-- origin: fork (shtefcs/gephi-plugins) -->
+        <!-- status: active -->
+        <module>modules/Automatio</module>
         <!-- Add here the paths of all modules (e.g. <module>modules/MyModule</module>) -->
 
         <!-- name: GeoLayout -->
