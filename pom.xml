@@ -11,6 +11,10 @@
     
     <!-- List of modules -->
     <modules>
+        <!-- name: Automatio -->
+        <!-- origin: fork (shtefcs/gephi-plugins) -->
+        <!-- status: active -->
+        <module>modules/Automatio</module>
         <!-- Add here the paths of all modules (e.g. <module>modules/MyModule</module>) -->
     </modules>
     
