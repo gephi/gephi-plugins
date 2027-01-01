@@ -1,6 +1,8 @@
 # Automatio for Gephi
 
-Ask an AI agent about the nodes you selected in [Gephi](https://gephi.org). The agent at [automatio.ai](https://automatio.ai) searches the web and reads pages; its answer, with links to the sources, appears in a window of Gephi. It can also find one value per node and write it to a node column, to use in Appearance or in a filter.
+Ask an AI agent about the nodes you selected in [Gephi](https://gephi.org). The agent runs on a large language model (LLM) at [automatio.ai](https://automatio.ai): what you send is processed by that LLM, and its answer can be wrong. The plugin itself connects to no LLM provider and needs no model key, only an API key of automatio.ai.
+
+The agent searches the web and reads pages. Its answer, with links to the sources, appears in a window of Gephi. It can also find one value per node and write it to a node column, to use in Appearance or in a filter.
 
 For example:
 
@@ -39,7 +41,7 @@ You need an account at automatio.ai. It is free to start: 1,000 credits, no card
 - Pictures in an answer become links, so showing it loads nothing.
 - The plugin itself collects no usage data. Privacy policy of the service: https://automatio.ai/privacy
 
-The answers are written by an AI. Check them, and cite the sources, not the answer.
+The answers are written by an LLM. Check them, and cite the sources, not the answer.
 
 ## When something goes wrong
 
